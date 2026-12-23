@@ -1,4 +1,4 @@
-// CI only: undoing one permission entry, and whether Local Network access can be seen to fail.
+// CI only: undoing one permission entry leaves other entries and running Orca processes alone.
 const { execFileSync, spawn } = require('node:child_process')
 const fs = require('node:fs')
 const { join } = require('node:path')
@@ -18,8 +18,8 @@ const rows = () =>
   quiet(
     `sudo sqlite3 "${USER}" "SELECT service,client,auth_value FROM access WHERE client LIKE '%orca%'"`
   )
-sh(`${LSR} -f "${next}"`)
-const main = join(next, 'Contents/MacOS/Orca')
+sh(`ditto "${next}" /Applications/Orca.app && ${LSR} -f /Applications/Orca.app`)
+const main = join('/Applications/Orca.app', 'Contents/MacOS/Orca')
 const other = spawn(main, ['-e', 'setInterval(()=>{},1000)'], {
   env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
 })
@@ -44,28 +44,5 @@ for (const v of [0, 2]) {
   say('other Orca process alive', other.exitCode === null && other.signalCode === null)
   say('daemon alive', quiet(`kill -0 ${r.pid} && echo yes`))
 }
-const lan = join(base, 'lan')
-sh(`swiftc -o "${lan}" "${process.env.LAN_SOURCE}"`)
-const gw = quiet("route -n get default | sed -n 's/.*gateway: //p'")
-say('gateway', gw)
-say('neighbours', quiet('arp -an | head -5'))
-const cmd = `(${lan} ${gw} 53; ${lan} ${gw} 22; ping -c1 -t2 ${gw} | tail -2; nc -z -G 3 ${gw} 53; echo nc=$?) 2>&1`
-say('from the runner', quiet(cmd))
-const v = fresh()
-launch('both', next, { userData: v, terminal: true, command: `${cmd} > ${v}/lan.log` })
-sh('sleep 14')
-say('from an Orca terminal, no decision', quiet(`cat ${v}/lan.log`))
-say(
-  'windows',
-  quiet(`swift "${process.env.WINDOWS_SOURCE}" | grep -iE 'UserNotificationCenter|SecurityAgent'`)
-)
-sh(`screencapture -x "${process.env.SHOTS}/lan.png"`)
-say(
-  'local network entries',
-  quiet(
-    `sudo plutil -p /Library/Preferences/com.apple.networkextension.plist | grep -iE 'stablyai|Multicast' | head -20`
-  )
-)
 other.kill()
 drop(u)
-drop(v)
