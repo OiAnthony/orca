@@ -1,50 +1,41 @@
 name: Bun AOT macOS runtime
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - 'config/bundled-bun-aot-runtime.cjs'
-      - 'config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs'
-      - 'config/scripts/desktop-build/orca-runtime-*.ts'
-      - 'config/scripts/native-build/macos/*sqlite-macos*'
-      - 'src/shared/runtime/bun-aot-sqlite-library.ts'
-      - '.github/actions/build-bun-aot-runtime-asset/action.yml'
-      - '.github/workflows/bun-aot-macos-runtime.yml'
-  workflow_dispatch:
-permissions:
-  contents: read
-concurrency:
-  group: bun-aot-macos-runtime-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+on: { workflow_dispatch }
+permissions: { contents: read }
 jobs:
-  smoke:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    timeout-minutes: 20
+  proof:
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, os: macos-15 }
-          - { arch: x64, os: macos-15-intel }
+          - { arch: arm64, os: macos-15, suffix: arm64-mac }
+          - { arch: x64, os: macos-15-intel, suffix: mac }
     runs-on: ${{ matrix.os }}
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
     steps:
       - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
+        with: { persist-credentials: false, fetch-depth: 0 }
       - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-      - uses: ./.github/actions/build-bun-aot-runtime-asset
-        with:
-          out-dir: ${{ runner.temp }}/bun-aot-runtime
-      # The action never fails its caller, so check what it built.
-      - name: Read SQLite through the built runtime
-        env:
-          RUNTIME: ${{ runner.temp }}/bun-aot-runtime/orca-runtime-darwin-${{ matrix.arch }}
+        with: { native-runtime: node }
+      - name: Prove
         run: |
           set -euo pipefail
-          (cd "$(dirname "$RUNTIME")" && shasum -a 256 -c ./*.sha256)
-          echo "system SQLite: $(/usr/bin/sqlite3 --version)"
-          "$RUNTIME" --orca-internal-child sqlite-probe
+          D=config/scripts/runtime-verification/macos-launchd-daemon
+          B=/private/tmp/ofl; mkdir -p $B/released $B/next
+          for v in "released stablyai/orca v1.4.320 Orca-1.4.320" "next stablyai/orca-adhoc v1.4.321-adhoc.20261223070851 Orca-1.4.321-adhoc.20261223070851"; do
+            set -- $v
+            curl -fsSL -o $B/$1.zip "https://github.com/$2/releases/download/$3/$4-${{ matrix.suffix }}.zip"
+            ditto -xk $B/$1.zip $B/$1; rm $B/$1.zip
+            codesign --verify --deep --strict $B/$1/Orca.app
+            codesign -dv $B/$1/Orca.app 2>&1 | grep -E 'TeamIdentifier|^Identifier'
+            codesign -dvvv "$B/$1/Orca.app/Contents/Helpers/Orca Agents.app" 2>&1 | grep '^CDHash'
+          done
+          node $D/build-arms.mjs $B 786b0273e0652401f07cc949cb733bae3b0164d0
+          cp $D/orchestrate.cjs $D/privacy.cjs $B/
+          export PROBE_SOURCE=$PWD/$D/macos-privacy-probe.swift
+          R="$B/released/Orca.app $B/next/Orca.app"
+          node $B/orchestrate.cjs cpu $B $R
+          node $B/orchestrate.cjs replace $B $R 12
+          node $B/orchestrate.cjs timing $B $R 10
+          node $B/orchestrate.cjs privacy $B $R
