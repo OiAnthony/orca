@@ -1,5 +1,5 @@
 name: Bun AOT macOS runtime
-on: { workflow_dispatch }
+on: { workflow_dispatch: { inputs: { only: { default: '', type: string } } } }
 permissions: { contents: read }
 jobs:
   proof:
