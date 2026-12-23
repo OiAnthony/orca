@@ -9,7 +9,6 @@ jobs:
       matrix:
         include:
           - { arch: arm64, os: macos-15, suffix: arm64-mac }
-          - { arch: x64, os: macos-15-intel, suffix: mac }
     runs-on: ${{ matrix.os }}
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,7 +34,7 @@ jobs:
           cp $D/orchestrate.cjs $D/privacy.cjs $D/prompt.cjs $B/
           export PROBE_SOURCE=$PWD/$D/macos-privacy-probe.swift
           R="$B/released/Orca.app $B/next/Orca.app"
-          export ASK_SOURCE=$PWD/$D/ask.swift WINDOWS_SOURCE=$PWD/$D/windows.swift SHOTS=$RUNNER_TEMP/shots
+          export ASK_SOURCE=$PWD/$D/ask.swift LAN_SOURCE=$PWD/$D/lan.swift WINDOWS_SOURCE=$PWD/$D/windows.swift SHOTS=$RUNNER_TEMP/shots
           mkdir -p $SHOTS
           if [ "${{ inputs.only }}" = prompt ]; then node $B/orchestrate.cjs prompt $B $R; exit 0; fi
           node $B/orchestrate.cjs cpu $B $R
