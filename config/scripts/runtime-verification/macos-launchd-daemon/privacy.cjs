@@ -48,13 +48,13 @@ const login = () => {
     .map((l) => l.trim())
     .sort()
 }
-const installed = join(base, 'installed/Orca.app'),
+const installed = '/Applications/Orca.app',
   probe = join(base, 'probe')
 let k = 0
 /** The app runs as its own launchd job, so macOS does not judge it as the CI runner. */
 function asApp(arm, layout, spec) {
   sh(
-    `rm -rf "${installed}"; mkdir -p "${base}/installed"; cp -cR "${layout}" "${installed}"; ${LSR} -f "${installed}"`
+    `rm -rf "${installed}"; cp -cR "${layout}" "${installed}"; ${LSR} -f "${installed}"`
   )
   const report = join(base, `p${k}.json`),
     label = `orca-proof.${process.pid}.${k++}`,

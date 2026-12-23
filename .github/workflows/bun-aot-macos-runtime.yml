@@ -37,7 +37,7 @@ jobs:
           R="$B/released/Orca.app $B/next/Orca.app"
           export ASK_SOURCE=$PWD/$D/ask.swift LAN_SOURCE=$PWD/$D/lan.swift WINDOWS_SOURCE=$PWD/$D/windows.swift SHOTS=$RUNNER_TEMP/shots
           mkdir -p $SHOTS
-          if [ "${{ inputs.only }}" = prompt ]; then node $B/orchestrate.cjs prompt $B $R; exit 0; fi
+          if [ -n "${{ inputs.only }}" ]; then node $B/orchestrate.cjs ${{ inputs.only }} $B $R; exit 0; fi
           node $B/orchestrate.cjs cpu $B $R
           node $B/orchestrate.cjs replace $B $R 12
           node $B/orchestrate.cjs timing $B $R 10
