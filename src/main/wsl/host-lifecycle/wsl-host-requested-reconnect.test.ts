@@ -9,6 +9,12 @@ import type * as ConnectionRecord from './wsl-host-connection-record'
 import { noteWslHostIdleStop } from './wsl-host-idle-stop'
 import { phoneWakeFor, WslHostPhoneGate } from './wsl-host-phone-reach'
 import { WslHostService } from './wsl-host-service'
+import { setWslHostPhoneGate } from './wsl-host-service-instance'
+import { WSL_HOST_RECONNECT_METHODS } from '../../runtime/rpc/methods/host-management/wsl-host-reconnect'
+import {
+  clearRuntimeEnvironmentManualDisconnect,
+  markRuntimeEnvironmentManuallyDisconnected
+} from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
 
 const store = vi.hoisted((): { records: WslHostDeploymentRecord[] } => ({ records: [] }))
 vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
@@ -94,7 +100,7 @@ async function crashedHost(extra: Partial<WslHostDeploymentRecord> = {}) {
     )
   await ready()
   await crash()
-  return { created, connect, crash, ready, distro, environmentId, relayed, wsl }
+  return { created, connect, crash, ready, distro, environmentId, gate, relayed, wsl }
 }
 
 const UNAVAILABLE = { code: 'remote_runtime_unavailable' }
@@ -246,4 +252,28 @@ it('answers a request within 20 s while a slow connect goes on', async () => {
   slow.resolve()
   await vi.waitFor(() => relayed(true))
   expect(connect).toHaveBeenCalledOnce()
+})
+
+it('reconnects for this computer’s CLI within the same limits, unless the user disconnected it', async () => {
+  const { connect, crash, distro, environmentId, gate, relayed } = await crashedHost()
+  setWslHostPhoneGate(gate)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads no context.
+  const ask = async () => WSL_HOST_RECONNECT_METHODS[0]!.handler({ environmentId }, {} as never)
+  try {
+    markRuntimeEnvironmentManuallyDisconnected(environmentId)
+    await expect(ask()).resolves.toEqual({ reconnected: false })
+    expect(connect).not.toHaveBeenCalled()
+    clearRuntimeEnvironmentManualDisconnect(environmentId)
+    await expect(ask()).resolves.toEqual({ reconnected: true })
+    expect(connect.mock.calls).toEqual([[distro, NO_BOOT]])
+    await crash()
+    await relayed(true)
+    await crash()
+    await ask()
+    await crash()
+    await expect(ask()).rejects.toMatchObject(UNAVAILABLE)
+    expect(connect).toHaveBeenCalledTimes(3)
+  } finally {
+    setWslHostPhoneGate(null)
+  }
 })
