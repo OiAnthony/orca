@@ -187,11 +187,40 @@ function cpu() {
     })
   }
 }
+/** A remount drops macOS's record of scanned code, which stands in for a restart. */
+function remount() {
+  const image = join(base, 'remount.sparseimage')
+  const at = join(base, 'mnt')
+  const mount = () => sh(`hdiutil attach -nobrowse -owners on -mountpoint "${at}" "${image}"`)
+  const unmount = () => sh(`hdiutil detach "${at}"`)
+  sh(`hdiutil create -size 2g -type SPARSE -fs APFS -volname orcaproof "${image}"`)
+  for (let i = 0; i < rounds; i++) {
+    for (const arm of i % 2 ? ['both', 'main'] : ['main', 'both']) {
+      mount()
+      const u = join(at, `${arm}${i}`)
+      const row = { arm }
+      for (const kind of ['cold', 'warm', 'remounted', 'warmAgain']) {
+        if (kind === 'remounted') {
+          sh('sleep 1')
+          unmount()
+          mount()
+        }
+        const r = launch(arm, released, { userData: u, stop: true })
+        row[kind] = [Math.round(r.readyMs), r.skewMs, r.error].filter((x) => x !== undefined)
+      }
+      log('remount', row)
+      drop(u)
+      sh('sleep 1')
+      unmount()
+    }
+  }
+  fs.rmSync(image)
+}
 module.exports = { launch, fresh, drop, sh, log, base, released, next, env }
 if (mode === 'prompt') {
   require('./prompt.cjs')
 } else if (mode === 'privacy') {
   require('./privacy.cjs')
 } else {
-  ;({ timing, replace, cpu })[mode]()
+  ;({ timing, replace, cpu, remount })[mode]()
 }
