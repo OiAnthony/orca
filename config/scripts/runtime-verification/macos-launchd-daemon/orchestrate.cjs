@@ -188,7 +188,9 @@ function cpu() {
   }
 }
 module.exports = { launch, fresh, drop, sh, log, base, released, next, env }
-if (mode === 'privacy') {
+if (mode === 'prompt') {
+  require('./prompt.cjs')
+} else if (mode === 'privacy') {
   require('./privacy.cjs')
 } else {
   ;({ timing, replace, cpu })[mode]()

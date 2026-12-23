@@ -32,10 +32,22 @@ jobs:
             codesign -dvvv "$B/$1/Orca.app/Contents/Helpers/Orca Agents.app" 2>&1 | grep '^CDHash'
           done
           node $D/build-arms.mjs $B 786b0273e0652401f07cc949cb733bae3b0164d0
-          cp $D/orchestrate.cjs $D/privacy.cjs $B/
+          cp $D/orchestrate.cjs $D/privacy.cjs $D/prompt.cjs $B/
           export PROBE_SOURCE=$PWD/$D/macos-privacy-probe.swift
           R="$B/released/Orca.app $B/next/Orca.app"
+          export ASK_SOURCE=$PWD/$D/ask.swift WINDOWS_SOURCE=$PWD/$D/windows.swift SHOTS=$RUNNER_TEMP/shots
+          mkdir -p $SHOTS
+          if [ "${{ inputs.only }}" = prompt ]; then node $B/orchestrate.cjs prompt $B $R; exit 0; fi
           node $B/orchestrate.cjs cpu $B $R
           node $B/orchestrate.cjs replace $B $R 12
           node $B/orchestrate.cjs timing $B $R 10
           node $B/orchestrate.cjs privacy $B $R
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'shots-${{ matrix.arch }}',
+            path: '${{ runner.temp }}/shots',
+            if-no-files-found: ignore,
+            retention-days: 1
+          }

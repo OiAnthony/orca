@@ -32,10 +32,13 @@ const spec = JSON.parse(process.argv[2])
 const resourcesPath = join(spec.app, 'Contents', 'Resources')
 const report: Record<string, unknown> = {}
 Object.assign(process, {
-  resourcesPath,
   type: 'browser',
   getSystemVersion: () => run('/usr/bin/sw_vers', ['-productVersion'])
 })
+// Electron already sets it, and makes it read-only.
+if (process.resourcesPath !== resourcesPath) {
+  throw new Error(`resourcesPath is ${process.resourcesPath}`)
+}
 setAppEnvironment({
   getPath: (name) => (name === 'userData' ? spec.userData : homedir()),
   getAppPath: () => join(resourcesPath, 'app.asar'),
@@ -111,6 +114,10 @@ async function main(): Promise<void> {
   if (spec.terminal) {
     await session.openShell('kept')
     report.shell = await session.shell('kept', 'echo $PPID $$')
+    if (spec.command) {
+      session.client.notify('write', { sessionId: 'kept', data: `${spec.command}\r` })
+      await delay(2_000)
+    }
     if (spec.probe) {
       await session.openShell('fresh')
       for (const id of ['kept', 'fresh']) {
